@@ -24,7 +24,7 @@ fi
 
 # Validate target
 if [[ ! " ${VALID_TARGETS[@]} " =~ " ${TARGET} " ]]; then
-    echo "Error: Invalid target. Allowed: kattis, UVa, Codeforces"
+    echo "Error: Invalid target. Allowed: Kattis, UVa, Codeforces"
     exit 1
 fi
 
