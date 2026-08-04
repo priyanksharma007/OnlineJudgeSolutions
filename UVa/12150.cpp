@@ -33,92 +33,52 @@ int dir[] = {0,1,0,-1,0};
 
 string stepDir = "URDL";
 
-
-void setIO(string name = "") {
-	cin.tie(0)->sync_with_stdio(0); // see /general/fast-io
-	if (sz(name)) {
-		freopen((name + ".in").c_str(), "r", stdin); // see /general/input-output
-		freopen((name + ".out").c_str(), "w", stdout);
-	}
-}
-
-class DSU {
-public:
-	vector<int> root;
-	vector<int> size;
-	int cc;
-
-
-	DSU(int n) {
-		root = vector<int>(n);
-		size = vector<int>(n, 1);
-		iota(all(root), 0);
-		cc = n;
-	}
-
-	int get(int x) { return root[x] == x ? x : x = get(root[x]);};
-
-	void unite(int x, int y) {
-		x = get(x);
-		y = get(y);
-		if (x == y) { return;}
-
-		if (size[x] > size[y]) swap(x, y);
-		size[y] += size[x];
-		root[x] = y;
-		cc--;
-	}
-
-	bool sameSet(int x, int y) {
-		return get(x) == get(y);
-	}
-};
-
 void solve() {
-	int n;
-	while (cin >> n, n != 0) {
-		vector<int> current[n];
-		for (int i = 0; i < n; i++) {
-			int a, b;
-			cin >> a >> b;
-			current[i] = {a, b};
-		}
+    
+    int n;
+    while (cin >> n and n != 0) {
+        vector<int> a(n,0);
 
-		vector<int> starting(n, 0);
-		bool ok = true;;
+        int car, offset;
+        bool ans = true;
+        rep (i, n) {
+            cin >> car >> offset;
+            int idx = i + offset;
 
-		for (int i = 0; i < n; i++) {
-			int startingPos = i + current[i][1];
-			if (starting[startingPos] != 0 || startingPos < 0 || startingPos >= n) {
-				ok = false;
-				break;
-			} else {
-				starting[startingPos] = current[i][0];
-			}
-		}
-	
-		if (!ok) {
-			cout << -1 << endl;
-		} else {
-			for (int i = 0; i < n; i++) { 
-				if (i < n-1) cout << starting[i] << " ";
-				else {
-					cout << starting[i];
-				}
-			}
-			cout << endl;
-		}
-	}
+            if (idx < 0 || idx >= n ||
+                a[idx] != 0) {
+                ans = false;
+                // cout << "idx " << i << ' '  << idx << endl;
+                continue;
+            }
+        
+            a[idx] = car;
+        }
 
+
+        if (!ans) {
+            cout << -1 << endl;
+            continue;
+        }
+
+        for (int i = 0; i < n; i++) {
+            if (i) cout << ' ';
+            cout << a[i];
+        }
+    
+        cout << endl;
+    }
+    
+    
 }
 
 int main() {
-	setIO(); 
-	// setIO("circlecross"); 
-	int t = 1;
-	// cin >> t;
-	while (t--) {
-		solve();
-	}
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
 
-}		
+    int t = 1;
+    // cin >> t;
+    while (t--) {
+        solve();
+    }
+}
