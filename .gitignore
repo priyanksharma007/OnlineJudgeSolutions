@@ -1,5 +1,32 @@
 bits/
+
+# Local test files
 input.txt
 output.txt
-main
 tmp.cpp
+
+# Compiled programs and build products
+/main
+/A
+/Kattis/greedilyincreasing
+*.o
+*.obj
+*.exe
+*.out
+*.dSYM/
+/build/
+cmake-build-*/
+
+# Editor, OS, and Python caches
+.DS_Store
+.idea/
+.cache/
+__pycache__/
+*.pyc
+tempCodeRunnerFile*
+
+# Local documents, trackers, and generation scratch space
+/.artifact_tmp/
+/output/
+/outputs/
+/tmp/
