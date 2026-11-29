@@ -6,20 +6,34 @@ output.txt
 tmp.cpp
 
 # Compiled programs and build products
-/main
+main
 /A
 /Kattis/greedilyincreasing
 *.o
 *.obj
 *.exe
 *.out
+*.d
+*.pch
+*.gch
+*.gcda
+*.gcno
+*.profraw
+*.profdata
 *.dSYM/
 /build/
 cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
 
 # Editor, OS, and Python caches
 .DS_Store
 .idea/
+.vscode/
 .cache/
 __pycache__/
 *.pyc

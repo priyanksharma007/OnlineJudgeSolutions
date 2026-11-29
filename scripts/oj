@@ -1,0 +1,184 @@
+#!/bin/bash
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+REGISTRY="$ROOT/scripts/judges.tsv"
+cd "$ROOT"
+
+usage() {
+    cat <<'EOF'
+Usage:
+  oj register <judge> [alias]                 Register a judge and create its folder
+  oj list                                     List registered judge names and aliases
+  oj copy [--overwrite] <judge> <problem> ...  Copy main.cpp into a judge folder
+  oj push [--overwrite] [--no-push] <judge> <problem> ...
+                                              Copy, commit the solution, and push
+
+Examples (from the repository root):
+  ./scripts/oj register Codeforces cf
+  ./scripts/oj copy cf 1900 A           -> Codeforces/1900/A.cpp
+  ./scripts/oj copy uva 10004           -> UVa/10004.cpp
+  ./scripts/oj copy atcoder ABC 043 a   -> atcoder/ABC/043/a.cpp
+  ./scripts/oj push kattis pivot       -> copy, commit, push to origin
+
+Each problem argument adds a path component; the last becomes a .cpp file.
+Use --overwrite before the judge to replace an existing solution.
+EOF
+}
+
+die() {
+    echo "Error: $*" >&2
+    exit 1
+}
+
+valid_name() {
+    [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] ||
+        die "Use letters, numbers, dots, hyphens, or underscores in names."
+}
+
+lookup() {
+    local key
+    key=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    awk -v key="$key" '!/^#/ && NF == 2 && tolower($1) == key { print $2; exit }' "$REGISTRY"
+}
+
+check_path() {
+    local path=. part
+    local -a parts
+    IFS=/ read -r -a parts <<< "$1"
+    for part in "${parts[@]}"; do
+        valid_name "$part"
+        path="$path/$part"
+        [ ! -L "$path" ] || die "Destination contains a symbolic link: $path"
+    done
+}
+
+register_judge() {
+    [ "$#" -ge 1 ] && [ "$#" -le 2 ] || die "Usage: oj register <judge> [alias]"
+    local name=$1 alias=${2:-$1} directory current key
+    valid_name "$name"
+    valid_name "$alias"
+    directory=$(lookup "$name")
+    directory=${directory:-$name}
+    [ "$(printf '%s' "$directory" | tr '[:upper:]' '[:lower:]')" != scripts ] || die "The scripts directory is reserved for tools."
+    check_path "$directory"
+    [ ! -e "$directory" ] || [ -d "$directory" ] || die "'$directory' is not a directory."
+    if git check-ignore --no-index --quiet -- "$directory/.gitkeep"; then
+        die "'$directory' is ignored by Git. Choose a different judge name."
+    fi
+    current=$(lookup "$alias")
+    [ -z "$current" ] || [ "$current" = "$directory" ] || die "Alias '$alias' already belongs to $current."
+
+    mkdir -p "$directory"
+    # Keep an empty registered judge directory in Git when registration is committed.
+    if [ -z "$(ls -A "$directory")" ]; then
+        touch "$directory/.gitkeep"
+    fi
+    for key in "$name" "$alias"; do
+        if [ -z "$(lookup "$key")" ]; then
+            key=$(printf '%s' "$key" | tr '[:upper:]' '[:lower:]')
+            printf '%s\t%s\n' "$key" "$directory" >> "$REGISTRY"
+        fi
+    done
+    echo "Registered $directory (alias: $alias)."
+    echo "Copy a solution: $ROOT/scripts/oj copy $alias <problem>"
+}
+
+save_solution() {
+    local mode=$1 overwrite=false push=true judge directory part rel_path branch_state
+    shift
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --overwrite) overwrite=true; shift ;;
+            --no-push)
+                [ "$mode" = push ] || die "--no-push is only used with oj push; oj copy never pushes."
+                push=false; shift ;;
+            -h|--help) usage; return ;;
+            --*) die "Unknown option '$1'. See --help." ;;
+            *) break ;;
+        esac
+    done
+    [ "$#" -ge 2 ] || die "Usage: oj $mode [options] <judge> <problem> [<task> ...]"
+
+    # Keep the original AtCoder shorthand: ./cpush.sh ABC 043 a.
+    case "$1" in
+        [Aa][Bb][Cc]|[Aa][Rr][Cc]|[Aa][Gg][Cc]|[Aa][Hh][Cc])
+            if [ "$#" -eq 3 ]; then
+                set -- atcoder "$@"
+            fi
+            ;;
+    esac
+
+    judge=$1
+    valid_name "$judge"
+    shift
+    directory=$(lookup "$judge")
+    [ -n "$directory" ] || die "Unknown judge '$judge'. Register it first: ./scripts/oj register $judge"
+    [ "$(printf '%s' "$directory" | tr '[:upper:]' '[:lower:]')" != scripts ] || die "The scripts directory is reserved for tools."
+    valid_name "$directory"
+    rel_path=$directory
+    for part in "$@"; do
+        if [ "$#" -eq 1 ]; then
+            part=${part%.cpp}
+        fi
+        valid_name "$part"
+        rel_path="$rel_path/$part"
+        shift
+    done
+    rel_path="$rel_path.cpp"
+    check_path "$rel_path"
+    [ ! -e "$rel_path" ] || [ -f "$rel_path" ] || die "Destination is not a regular file: $rel_path"
+    [ -s main.cpp ] || die "main.cpp is missing or empty."
+
+    if [ "$mode" = push ]; then
+        git symbolic-ref --quiet --short HEAD >/dev/null || die "Check out a branch first."
+        for branch_state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+            [ ! -e "$(git rev-parse --git-path "$branch_state")" ] || die "Finish the current Git operation first."
+        done
+        if [ "$push" = true ]; then
+            git remote get-url origin >/dev/null || die "Configure the origin remote first."
+        fi
+    fi
+
+    if [ -e "$rel_path" ] && ! cmp -s main.cpp "$rel_path" && [ "$overwrite" = false ]; then
+        die "'$rel_path' already exists. Use --overwrite to update it."
+    fi
+    if git check-ignore --no-index --quiet -- "$rel_path"; then
+        die "'$rel_path' is ignored by Git. Choose a different problem name."
+    fi
+    mkdir -p "$(dirname "$rel_path")"
+    cp main.cpp "$rel_path"
+    echo "Copied main.cpp -> $rel_path"
+    [ "$mode" = push ] || return 0
+
+    # Commit only this solution, preserving unrelated staged work.
+    git add -- "$rel_path"
+    if ! git diff --cached --quiet -- "$rel_path"; then
+        git commit --only -m "Solve ${rel_path%.cpp}" -- "$rel_path"
+    else
+        echo "Solution already committed; no new commit needed."
+    fi
+    if [ "$push" = true ]; then
+        if ! git push origin HEAD; then
+            echo "Push failed. The solution is saved locally. Retry: git push origin HEAD" >&2
+            return 1
+        fi
+    else
+        echo "Committed locally. Push when ready: git push origin HEAD"
+    fi
+}
+
+[ "$#" -gt 0 ] || { usage; exit 0; }
+COMMAND=$1
+shift
+case "$COMMAND" in
+    -h|--help|help) usage ;;
+    register) register_judge "$@" ;;
+    list)
+        [ "$#" -eq 0 ] || die "Usage: oj list"
+        awk '!/^#/ && NF == 2 { printf "%-16s %s/\n", $1, $2 }' "$REGISTRY"
+        ;;
+    copy|push) save_solution "$COMMAND" "$@" ;;
+    *) die "Unknown command '$COMMAND'. See ./scripts/oj --help." ;;
+esac
